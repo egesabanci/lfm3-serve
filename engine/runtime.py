@@ -184,6 +184,8 @@ def generate_greedy(
     eos_token_ids: set[int] | None = None,
     capacity: int | None = None,
     dtype=mx.float16,
+    reader: Any = None,
+    on_tokens: Any = None,
 ) -> GenerateStats:
     """Chunked prefill + greedy decode (standard A2 or lossless prompt-lookup A3 M<=8 verify)."""
     patch_model(lm)
@@ -198,7 +200,10 @@ def generate_greedy(
     p_arr = mx.array(prompt_ids, dtype=mx.int32)[None]
     n_p = len(prompt_ids)
     last_logits = None
-    for s in range(0, n_p, chunk_size):
+    if reader is not None:                                     # reader(ids, cache) -> last hidden state, e.g. SplitReader.read
+        last_logits = lm.model.embed_tokens.as_linear(reader(prompt_ids, cache))
+        mx.eval(last_logits)
+    for s in range(0, n_p if reader is None else 0, chunk_size):
         e = min(s + chunk_size, n_p)
         h_last = read_chunk(lm, p_arr[:, s:e], cache)
         if e == n_p:
@@ -211,6 +216,8 @@ def generate_greedy(
 
     first_tok = int(mx.argmax(last_logits[0, 0], axis=-1).item())
     generated: list[int] = [first_tok]
+    emit = on_tokens or (lambda toks: None)
+    emit([first_tok])
     if first_tok in eos_token_ids or max_new_tokens <= 1:
         return GenerateStats(generated, prefill_s, 0.0, 0.0, len(generated), 0, 1, 0, 0)
 
@@ -239,6 +246,7 @@ def generate_greedy(
             nxt = int(mx.argmax(logits[0, 0], axis=-1).item())
             single_steps += 1
             generated.append(nxt)
+            emit([nxt])
             if drafter is not None:
                 drafter.extend([nxt])
             cur_tok = nxt
@@ -294,6 +302,7 @@ def generate_greedy(
                 rollback_hybrid_cache(cache, prev_offset=prev_offset, n_accepted=n_consumed)
 
             generated.extend(accepted_new[:rem])
+            emit(accepted_new[:rem])
             if drafter is not None:
                 drafter.extend(accepted_new[:rem])
             cur_tok = accepted_new[-1]

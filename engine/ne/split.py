@@ -5,7 +5,7 @@ the first half of 22. Layer 22's last tokens and layer 23 run on the GPU (engine
 """
 import pathlib, time, warnings
 import numpy as np, mlx.core as mx
-from ..prompt import KEEP
+from ..prompt import KEEP, read_chunk
 warnings.filterwarnings("ignore")
 import coremltools as ct
 from .segment import build, UP_CONV, UP_ATTN, W
@@ -80,3 +80,19 @@ class SplitReader:
         h = h + l.post_operator_norm(a.o_proj(out.transpose(1, 0, 2).reshape(1, KEEP, -1))); h = h + l.post_ffn_norm(l.feed_forward(l.ffn_norm(h)))
         for l, c in zip(L[self.globals[-1] + 1:], cache[self.globals[-1] + 1:]): c.offset += T - KEEP; h = l(h, None, c)
         h = self.lm.model.embedding_norm(h[:, -1:]); mx.eval(h, [c.state for c in cache[self.globals[-1] + 1:]]); self.clock("last layers", t); return h
+
+    def read(self, ids, cache, on_chunk=None):
+        """Read a prompt of any length into an empty cache. Returns the last token's hidden state.
+
+        The first chunk and a last short one run on the GPU alone. on_chunk(tokens_read, hidden) runs after every chunk.
+        """
+        L = self.lm.model.layers; n = len(ids); full = n - n % T; split = full >= 2 * T
+        for s in range(0, n, T):
+            x = mx.array(ids[s:s + T], dtype=mx.int32)[None]
+            if split and s == full: self.store_state(cache, full)
+            if split and s == T: self.load_state(cache)
+            h = self.read_chunk(x, cache) if split and T <= s < full else read_chunk(self.lm, x, cache)
+            mx.eval(h, [c.state for c in cache])
+            if on_chunk: on_chunk(min(s + T, n), h)
+        if split and full == n: self.store_state(cache, full); mx.eval([c.state for c in cache])
+        return h
