@@ -518,9 +518,8 @@ _VERIFY_P1_SRC = """
     const uint q_head = kv_head * 4u + sg;
     const int causal_offset = int(N) - int(M);
 
-    // Dual K + V SRAM tiles (8.7 KB x 2) + S scratch (4.0 KB) = 21.5 KB (< 32 KB Apple9 limit)
-    threadgroup T k_smem[BK * KV_STRIDE];
-    threadgroup T v_smem[BK * KV_STRIDE];
+    // Single shared KV tile (8.7 KB) + S scratch (4.0 KB) = 12.7 KB -> 2 TGs/core on Apple9 (2x occupancy)!
+    threadgroup T kv_smem[BK * KV_STRIDE];
     threadgroup float s_smem[4 * 8 * 32];
 
     threadgroup float* my_s = s_smem + sg * 256u;
@@ -556,7 +555,7 @@ _VERIFY_P1_SRC = """
     const uint k_start = split_id * blks_per_split * BK;
     const uint k_end = min(N, (split_id + 1u) * blks_per_split * BK);
 
-    // 128 threads load 32x128 T (512 uint4s): 4 uint4 loads/thread for K + 4 uint4 loads/thread for V!
+    // 128 threads load 32x128 T (512 uint4s): 4 vectorized 128-bit uint4 loads per thread!
     const uint load_row = tid >> 2u;         // 0..31
     const uint load_col = (tid & 3u) * 32u;  // 0, 32, 64, 96 (16-byte aligned!)
     device const T* k_head_base = K + ulong(kv_head) * kv_stride * D;
@@ -564,18 +563,13 @@ _VERIFY_P1_SRC = """
 
     for (uint k0 = k_start; k0 < k_end; k0 += BK) {
         uint k_row = k0 + load_row;
-        threadgroup uint4* dk = reinterpret_cast<threadgroup uint4*>(k_smem + load_row * KV_STRIDE + load_col);
-        threadgroup uint4* dv = reinterpret_cast<threadgroup uint4*>(v_smem + load_row * KV_STRIDE + load_col);
+        threadgroup uint4* dkv = reinterpret_cast<threadgroup uint4*>(kv_smem + load_row * KV_STRIDE + load_col);
         if (k_row < N) {
             device const uint4* sk = reinterpret_cast<device const uint4*>(k_head_base + ulong(k_row) * D + load_col);
-            device const uint4* sv = reinterpret_cast<device const uint4*>(v_head_base + ulong(k_row) * D + load_col);
-            dk[0] = sk[0]; dk[1] = sk[1]; dk[2] = sk[2]; dk[3] = sk[3];
-            dv[0] = sv[0]; dv[1] = sv[1]; dv[2] = sv[2]; dv[3] = sv[3];
+            dkv[0] = sk[0]; dkv[1] = sk[1]; dkv[2] = sk[2]; dkv[3] = sk[3];
         } else {
-            dk[0] = uint4(0); dk[1] = uint4(0); dk[2] = uint4(0); dk[3] = uint4(0);
-            dv[0] = uint4(0); dv[1] = uint4(0); dv[2] = uint4(0); dv[3] = uint4(0);
+            dkv[0] = uint4(0); dkv[1] = uint4(0); dkv[2] = uint4(0); dkv[3] = uint4(0);
         }
-        // Barrier #1: both K and V tiles are ready in SRAM!
         threadgroup_barrier(mem_flags::mem_threadgroup);
 
         simdgroup_matrix<float, 8, 8> s_acc[4];
@@ -585,14 +579,22 @@ _VERIFY_P1_SRC = """
         for (uint dk_i = 0; dk_i < 16u; ++dk_i) {
             for (uint c = 0; c < 4u; ++c) {
                 simdgroup_matrix<T, 8, 8> k_frag;
-                simdgroup_load(k_frag, k_smem + (c * 8u) * KV_STRIDE + dk_i * 8u, KV_STRIDE, ulong2(0, 0), true);
+                simdgroup_load(k_frag, kv_smem + (c * 8u) * KV_STRIDE + dk_i * 8u, KV_STRIDE, ulong2(0, 0), true);
                 simdgroup_multiply_accumulate(s_acc[c], q_frag[dk_i], k_frag, s_acc[c]);
             }
         }
         for (uint c = 0; c < 4u; ++c) {
             simdgroup_store(s_acc[c], my_s + c * 8u, 32u);
         }
-        simdgroup_barrier(mem_flags::mem_threadgroup);
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+
+        // Start V load (4x uint4) immediately so DRAM latency overlaps with FP32 softmax!
+        if (k_row < N) {
+            device const uint4* sv = reinterpret_cast<device const uint4*>(v_head_base + ulong(k_row) * D + load_col);
+            dkv[0] = sv[0]; dkv[1] = sv[1]; dkv[2] = sv[2]; dkv[3] = sv[3];
+        } else {
+            dkv[0] = uint4(0); dkv[1] = uint4(0); dkv[2] = uint4(0); dkv[3] = uint4(0);
+        }
 
         const uint k_pos = k0 + lane;
         float p_reg[8];
@@ -640,14 +642,15 @@ _VERIFY_P1_SRC = """
         for (uint c = 0; c < 4u; ++c) {
             simdgroup_load(p_frag[c], my_p + c * 8u, 32u);
         }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+
         for (uint c = 0; c < 4u; ++c) {
             for (uint d = 0; d < 16u; ++d) {
                 simdgroup_matrix<T, 8, 8> v_frag;
-                simdgroup_load(v_frag, v_smem + (c * 8u) * KV_STRIDE + d * 8u, KV_STRIDE);
+                simdgroup_load(v_frag, kv_smem + (c * 8u) * KV_STRIDE + d * 8u, KV_STRIDE);
                 simdgroup_multiply_accumulate(o_acc[d], p_frag[c], v_frag, o_acc[d]);
             }
         }
-        // Barrier #2: all simdgroups done with k_smem/v_smem before next tile load!
         threadgroup_barrier(mem_flags::mem_threadgroup);
     }
 
@@ -696,8 +699,8 @@ _VERIFY_Q8_P1_SRC = """
     const uint q_head = kv_head * 4u + sg;
     const int causal_offset = int(N) - int(M);
 
-    threadgroup T k_smem[BK * KV_STRIDE];
-    threadgroup T v_smem[BK * KV_STRIDE];
+    // Single shared KV tile (8.7 KB) + S scratch (4.0 KB) = 12.7 KB -> 2 TGs/core on Apple9!
+    threadgroup T kv_smem[BK * KV_STRIDE];
     threadgroup float s_smem[4 * 8 * 32];
 
     threadgroup float* my_s = s_smem + sg * 256u;
@@ -745,31 +748,21 @@ _VERIFY_Q8_P1_SRC = """
 
     for (uint k0 = k_start; k0 < k_end; k0 += BK) {
         uint k_row = k0 + load_row;
-        threadgroup T* dk = k_smem + load_row * KV_STRIDE + load_col;
-        threadgroup T* dv = v_smem + load_row * KV_STRIDE + load_col;
+        threadgroup T* dkv = kv_smem + load_row * KV_STRIDE + load_col;
         if (k_row < N) {
-            float ks = float(ks_base[ulong(k_row) * 4u + grp]);
-            float vs = float(vs_base[ulong(k_row) * 4u + grp]);
+            half ks = ks_base[ulong(k_row) * 4u + grp];
             device const char4* sk = kq_base + ulong(k_row) * 32u + grp * 8u;
-            device const char4* sv = vq_base + ulong(k_row) * 32u + grp * 8u;
             for (uint i = 0; i < 8u; ++i) {
                 char4 kb = sk[i];
-                char4 vb = sv[i];
                 uint o = i * 4u;
-                dk[o + 0u] = T(float(kb.x) * ks);
-                dk[o + 1u] = T(float(kb.y) * ks);
-                dk[o + 2u] = T(float(kb.z) * ks);
-                dk[o + 3u] = T(float(kb.w) * ks);
-                dv[o + 0u] = T(float(vb.x) * vs);
-                dv[o + 1u] = T(float(vb.y) * vs);
-                dv[o + 2u] = T(float(vb.z) * vs);
-                dv[o + 3u] = T(float(vb.w) * vs);
+                dkv[o + 0u] = T(half(kb.x) * ks);
+                dkv[o + 1u] = T(half(kb.y) * ks);
+                dkv[o + 2u] = T(half(kb.z) * ks);
+                dkv[o + 3u] = T(half(kb.w) * ks);
             }
         } else {
-            threadgroup uint4* dk4 = reinterpret_cast<threadgroup uint4*>(dk);
-            threadgroup uint4* dv4 = reinterpret_cast<threadgroup uint4*>(dv);
-            dk4[0] = uint4(0); dk4[1] = uint4(0); dk4[2] = uint4(0); dk4[3] = uint4(0);
-            dv4[0] = uint4(0); dv4[1] = uint4(0); dv4[2] = uint4(0); dv4[3] = uint4(0);
+            threadgroup uint4* dkv4 = reinterpret_cast<threadgroup uint4*>(dkv);
+            dkv4[0] = uint4(0); dkv4[1] = uint4(0); dkv4[2] = uint4(0); dkv4[3] = uint4(0);
         }
         threadgroup_barrier(mem_flags::mem_threadgroup);
 
@@ -780,14 +773,31 @@ _VERIFY_Q8_P1_SRC = """
         for (uint dk_i = 0; dk_i < 16u; ++dk_i) {
             for (uint c = 0; c < 4u; ++c) {
                 simdgroup_matrix<T, 8, 8> k_frag;
-                simdgroup_load(k_frag, k_smem + (c * 8u) * KV_STRIDE + dk_i * 8u, KV_STRIDE, ulong2(0, 0), true);
+                simdgroup_load(k_frag, kv_smem + (c * 8u) * KV_STRIDE + dk_i * 8u, KV_STRIDE, ulong2(0, 0), true);
                 simdgroup_multiply_accumulate(s_acc[c], q_frag[dk_i], k_frag, s_acc[c]);
             }
         }
         for (uint c = 0; c < 4u; ++c) {
             simdgroup_store(s_acc[c], my_s + c * 8u, 32u);
         }
-        simdgroup_barrier(mem_flags::mem_threadgroup);
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+
+        // Dequant V into kv_smem while overlapping with softmax
+        if (k_row < N) {
+            half vs = vs_base[ulong(k_row) * 4u + grp];
+            device const char4* sv = vq_base + ulong(k_row) * 32u + grp * 8u;
+            for (uint i = 0; i < 8u; ++i) {
+                char4 vb = sv[i];
+                uint o = i * 4u;
+                dkv[o + 0u] = T(half(vb.x) * vs);
+                dkv[o + 1u] = T(half(vb.y) * vs);
+                dkv[o + 2u] = T(half(vb.z) * vs);
+                dkv[o + 3u] = T(half(vb.w) * vs);
+            }
+        } else {
+            threadgroup uint4* dkv4 = reinterpret_cast<threadgroup uint4*>(dkv);
+            dkv4[0] = uint4(0); dkv4[1] = uint4(0); dkv4[2] = uint4(0); dkv4[3] = uint4(0);
+        }
 
         const uint k_pos = k0 + lane;
         float p_reg[8];
@@ -835,10 +845,12 @@ _VERIFY_Q8_P1_SRC = """
         for (uint c = 0; c < 4u; ++c) {
             simdgroup_load(p_frag[c], my_p + c * 8u, 32u);
         }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+
         for (uint c = 0; c < 4u; ++c) {
             for (uint d = 0; d < 16u; ++d) {
                 simdgroup_matrix<T, 8, 8> v_frag;
-                simdgroup_load(v_frag, v_smem + (c * 8u) * KV_STRIDE + d * 8u, KV_STRIDE);
+                simdgroup_load(v_frag, kv_smem + (c * 8u) * KV_STRIDE + d * 8u, KV_STRIDE);
                 simdgroup_multiply_accumulate(o_acc[d], p_frag[c], v_frag, o_acc[d]);
             }
         }
