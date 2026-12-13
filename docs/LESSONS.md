@@ -77,4 +77,33 @@ Concrete facts measured on this machine (Apple M3, 10 GPU cores, 16 GB unified R
 
 ---
 
-<!-- Lead (t114) to append Neural Engine lessons & dropped-ideas ledger below -->
+## 4. The Neural Engine (through Core ML)
+
+Measured on this M3 with LFM3's own layers, 2,048 tokens at a time:
+
+- MLP layers run at 7.0 TFLOPS alone (the GPU reaches about 2.75). With the GPU busy on attention it keeps 5.4.
+- Attention blocks only reach 0.8 to 1.9 TFLOPS there. Keep global attention on the GPU.
+- All local layers of one chunk take about 0.95 s. Copying between the chips takes about 45 ms per chunk.
+
+Rules:
+
+1. **Never use the built-in `silu` or `sigmoid`.** They are 3.7% off. Written with `exp` they are 0.05% off.
+2. **Tiny products vanish.** Scale small values up before a matrix or a depthwise conv, when a norm right after it cancels the factor (32 for convs, 16 for attention output, 4 for the MLP). Without this, one layer was 10% off.
+3. **One batch axis in `matmul`.** With two, the compiler refuses the model and silently falls back to the CPU. A sudden 5x slowdown is the sign. `probes/ane/where.py` shows where each operation runs.
+4. **Core ML's Python wrapper returns 32-bit arrays,** even if the model declares 16-bit outputs. Cast them on arrival.
+5. **Compile once** with `compile_model` and load the `.mlmodelc`. Loading drops from 26 s to about 1 s.
+6. Sliding attention only needs distances between tokens. Saving its keys unrotated lets every chunk use the same RoPE table.
+7. Compare saved states token by token. A kernel bug that broke 2 of 8 tokens never changed the text.
+
+## 5. Ideas we tested and dropped
+
+| Idea | Result | Verdict |
+|---|---|---|
+| Skip heads whose gate is off | No head was ever under 10% of the token's largest gate (8K and 32K) | Dropped |
+| Skip blocks while reading a prompt | A KV group needs 66 to 68% of the blocks for 95% of the weight | Dropped |
+| Read only the best 10% of cache pages while writing | They hold 78 to 86% of the weight on text the model wrote itself | Dropped |
+| 4-bit keys | KL 0.039 to 0.044 at 8K, top token 95% | Dropped |
+| 4-bit values with 8-bit keys | KL 5.1e-3, top token 98.8%. Just misses the bar (5e-3 and 99%), would add about 13% speed | Parked |
+
+Speed measured on small tests scaled up well: the prediction for a 16K prompt was 11.2 s, and the real run took 11.2 s.
+Skip rates and quality don't scale like that. They were only measured up to 32K.
