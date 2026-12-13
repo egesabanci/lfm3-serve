@@ -30,7 +30,7 @@ Tokens per second against llama.cpp (QAD-Q4_0 on the same Mac):
 
 | Context | Reading, ours | Reading, llama.cpp | Writing, ours | Writing, llama.cpp |
 |---|---|---|---|---|
-| 8K | 1,445 | 861 | ~61 | 66 |
+| 8K | 1,396 | 861 | ~61 | 66 |
 | 32K | 1,260 | 676 | ~53 | 55 |
 | 64K | 987 | 504 | 46 | 38 |
 | 262K | **413** | ~200 | **26** | ~13 to 16 |
@@ -57,7 +57,7 @@ Guessing takes the next tokens from the text so far and checks 8 at once. It hel
 
 ## Known gaps
 
-- Answer quality at long context isn't properly tested. The evidence so far: identical answers to the GPU-only path at 8K and 16K, and 3 of 4 facts at 262K.
+- Answer quality at long context isn't properly tested. The evidence so far: the next 48 tokens were identical to the GPU-only path at 8K and 16K, and 3 of 4 facts at 262K.
 - Below about 32K, writing is slightly slower than llama.cpp, unless guessing helps.
 - One request at a time, text only, no server yet.
 
