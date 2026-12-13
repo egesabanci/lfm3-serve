@@ -1,7 +1,7 @@
 """Chat with LFM3-1.7B in the terminal. Start it with ./chat, then type /help."""
 import os, sys, pathlib
 ROOT = pathlib.Path(__file__).resolve().parent; HERE = pathlib.Path.cwd(); sys.path.insert(0, str(ROOT))
-os.environ |= {"TRANSFORMERS_VERBOSITY": "error", "TRANSFORMERS_NO_ADVISORY_WARNINGS": "1", "TOKENIZERS_PARALLELISM": "false"}
+os.environ |= {"TRANSFORMERS_VERBOSITY": "error", "TRANSFORMERS_NO_ADVISORY_WARNINGS": "1", "TOKENIZERS_PARALLELISM": "false", "TQDM_DISABLE": "1"}
 import argparse, contextlib, json, logging, re, shlex, signal, subprocess, termios, time, warnings
 warnings.filterwarnings("ignore"); logging.disable(logging.WARNING)
 from rich import box

@@ -2,8 +2,9 @@
 
   .venv-mlx/bin/python run.py "What is this about?" --file report.txt
 """
-import argparse, os, pathlib, sys, time
+import argparse, logging, os, pathlib, sys, time, warnings
 import mlx.core as mx
+os.environ |= {"TRANSFORMERS_VERBOSITY": "error", "TRANSFORMERS_NO_ADVISORY_WARNINGS": "1", "TOKENIZERS_PARALLELISM": "false", "TQDM_DISABLE": "1"}; logging.disable(logging.WARNING); warnings.filterwarnings("ignore")
 ROOT = pathlib.Path(__file__).resolve().parent; sys.path.insert(0, str(ROOT))
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument("question"); ap.add_argument("--file", nargs="*", default=[], help="text files to read first")
