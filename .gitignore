@@ -28,3 +28,5 @@ third_party/
 
 # Extra working copies
 .worktrees/
+chats/
+.lfm3/
