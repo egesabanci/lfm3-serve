@@ -22,3 +22,9 @@ build/
 
 # Papers stay local
 *.pdf
+
+# Upstream code we build locally
+third_party/
+
+# Extra working copies
+.worktrees/
