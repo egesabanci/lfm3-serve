@@ -63,5 +63,6 @@ Right guesses are free tokens. Wrong ones are rolled back exactly, so guessing d
 | `engine/prompt.py` | reads a chunk on the GPU |
 | `engine/ne/` | builds and runs the Neural Engine part |
 | `engine/kernels_attn.py` | the Metal kernels |
-| `engine/runtime.py` | cache, guessing and writing |
+| `engine/cache.py` | the 8-bit global cache and rollback caches |
+| `engine/runtime.py` | model patching, guessing and greedy writing |
 | `engine/session.py` | a conversation that stays in the cache |
