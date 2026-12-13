@@ -758,6 +758,7 @@ class AttnKernels:
 
     def attend_16b(self, q: mx.array, k_buf: mx.array, v_buf: mx.array, n: int, kv_stride: int, scale: float) -> mx.array:
         """M == 1 (A2) or 2 <= M <= 8 (A3) against fixed-capacity 16-bit KV buffer."""
+        if q.dtype not in (mx.float16, mx.bfloat16): q = q.astype(mx.float16)  # A3's scratch areas overlap in 32 bits
         q = mx.contiguous(q)
         M = int(q.shape[2])
         dtype = q.dtype
@@ -807,6 +808,7 @@ class AttnKernels:
         n: int, kv_stride: int, scale: float,
     ) -> mx.array:
         """M == 1 (A2-Q8) or 2 <= M <= 8 (A3-Q8) directly against fixed-capacity 8-bit KV cache."""
+        if q.dtype not in (mx.float16, mx.bfloat16): q = q.astype(mx.float16)  # A3's scratch areas overlap in 32 bits
         q = mx.contiguous(q)
         M = int(q.shape[2])
         dtype = q.dtype

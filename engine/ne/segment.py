@@ -66,17 +66,33 @@ def sliding_layer(x, p, ks, vs, T, base=1e4):
     last = lambda t: mb.slice_by_size(x=t, begin=[0, 0, 0, T], size=[4, 128, 1, W])
     return mlp(h, p), last(k), last(v)
 
+def head(x, p, T):
+    """First half of a global layer: everything before RoPE. Attention itself runs on the GPU."""
+    z = rms(x, p["n1"]); rs = lambda t, *s: mb.reshape(x=t, shape=s)
+    return {"q": rms(rs(lin(z, p["q"]), 16, 128, 1, T), p["qn"], up=1.0), "k": rms(rs(lin(z, p["k"]), 4, 128, 1, T), p["kn"], up=1.0),
+            "v": rs(lin(z, p["v"]), 4, 128, 1, T), "g": lin(z, p["g"])}
+
+def tail(x, o, p):
+    """Second half of a global layer. `o` is the gated attention output, UP_ATTN times too big."""
+    return mlp(mb.add(x=x, y=rms(lin(o, p["o"]), p["n2"], up=1.0, pre=UP_ATTN)), p)
+
 def build(layers, T):
-    """layers: list of (index, kind, weights). Returns a Core ML model."""
+    """layers: list of (index, kind, weights), kind = conv, sliding, head or tail. Returns a Core ML model."""
     specs = {"x": (1, D, 1, T)}
-    for i, kind, _ in layers: specs |= {f"c{i}": (1, D, 1, 6)} if kind == "conv" else {f"k{i}": (4, 128, 1, W), f"v{i}": (4, 128, 1, W)}
-    # mb.program reads the argument names, so the function is written out with the right ones
-    ns = {}; exec(f"def prog({', '.join(specs)}): return body(dict({', '.join(f'{n}={n}' for n in specs)}))", {"body": lambda a: body(a)}, ns)
+    for i, kind, _ in layers:
+        if kind == "conv": specs[f"c{i}"] = (1, D, 1, 6)
+        elif kind == "sliding": specs |= {f"k{i}": (4, 128, 1, W), f"v{i}": (4, 128, 1, W)}
+        elif kind == "tail": specs["o"] = (1, D, 1, T)
     def body(a):
         x, out = a["x"], []
         for i, kind, p in layers:
             if kind == "conv": x, c = conv_layer(x, p, a[f"c{i}"], T); out.append(mb.identity(x=c, name=f"c{i}_new"))
-            else: x, k, v = sliding_layer(x, p, a[f"k{i}"], a[f"v{i}"], T); out += [mb.identity(x=k, name=f"k{i}_new"), mb.identity(x=v, name=f"v{i}_new")]
+            elif kind == "sliding": x, k, v = sliding_layer(x, p, a[f"k{i}"], a[f"v{i}"], T); out += [mb.identity(x=k, name=f"k{i}_new"), mb.identity(x=v, name=f"v{i}_new")]
+            elif kind == "tail": x = tail(x, a["o"], p)
+            else: out += [mb.identity(x=t, name=f"{n}_out") for n, t in head(x, p, T).items()]
         return (mb.identity(x=x, name="y"), *out)
+    ns = {}; names = ", ".join(specs)                                 # mb.program reads the argument names
+    exec(f"def prog({names}): return body(dict({', '.join(f'{n}={n}' for n in specs)}))", {"body": body}, ns)
     prog = mb.program(input_specs=[mb.TensorSpec(s, types.fp16) for s in specs.values()], opset_version=ct.target.macOS15)(ns["prog"])
-    return ct.convert(prog, minimum_deployment_target=ct.target.macOS15, compute_units=ct.ComputeUnit.CPU_AND_NE)
+    names = [o.name for o in prog.functions["main"].outputs]           # without this Core ML returns 32-bit outputs
+    return ct.convert(prog, outputs=[ct.TensorType(name=n, dtype=np.float16) for n in names], minimum_deployment_target=ct.target.macOS15, compute_units=ct.ComputeUnit.CPU_AND_NE)
