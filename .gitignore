@@ -19,3 +19,6 @@ build/
 *.gputrace/
 
 .DS_Store
+
+# Papers stay local
+*.pdf
