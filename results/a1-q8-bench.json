@@ -1,0 +1,28 @@
+{
+  "tag": "try1_17kb",
+  "rows": [
+    {
+      "tag": "try1_17kb",
+      "label": "alone_N=4096",
+      "N": 4096,
+      "elapsed_s": 0.9084,
+      "tflops": 0.908
+    },
+    {
+      "tag": "try1_17kb",
+      "label": "alone_N=262144",
+      "N": 262144,
+      "elapsed_s": 4.6793,
+      "tflops": 0.936
+    },
+    {
+      "tag": "try1_17kb",
+      "label": "memhog_N=262144",
+      "N": 262144,
+      "elapsed_s": 4.6818,
+      "tflops": 0.936,
+      "cpu_gb_s": 67.8,
+      "drop_pct": -0.05
+    }
+  ]
+}

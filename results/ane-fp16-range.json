@@ -1,0 +1,84 @@
+{
+  "ceilings": {
+    "fp16_val": 65504.0,
+    "fp16_sq_sqrt": 255.94
+  },
+  "prompts": {
+    "code": {
+      "peaks": {
+        "rms_in_x4_max": 33.656,
+        "conv_bx_x32_max": 199.5,
+        "conv_out_x32_max": 16.219,
+        "attn_o_x16_max": 9.508,
+        "attn_proj_x16_max": 14.586,
+        "mlp_h_x4_max": 305.25,
+        "mlp_w2_x4_max": 73.75
+      },
+      "worst_layer": {
+        "rms_in_x4_max": 23,
+        "conv_bx_x32_max": 0,
+        "conv_out_x32_max": 13,
+        "mlp_h_x4_max": 22,
+        "mlp_w2_x4_max": 1,
+        "attn_o_x16_max": 10,
+        "attn_proj_x16_max": 16
+      },
+      "ane_finite": true,
+      "ane_max_state_abs": 82.688,
+      "ane_vs_gpu_kl": 4.0052825056591246e-08,
+      "ane_vs_gpu_max_logit_diff": 0.0957,
+      "same_top1": true
+    },
+    "numbers": {
+      "peaks": {
+        "rms_in_x4_max": 49.125,
+        "conv_bx_x32_max": 199.5,
+        "conv_out_x32_max": 12.352,
+        "attn_o_x16_max": 7.879,
+        "attn_proj_x16_max": 11.719,
+        "mlp_h_x4_max": 81.562,
+        "mlp_w2_x4_max": 62.688
+      },
+      "worst_layer": {
+        "rms_in_x4_max": 23,
+        "conv_bx_x32_max": 0,
+        "conv_out_x32_max": 13,
+        "mlp_h_x4_max": 22,
+        "mlp_w2_x4_max": 1,
+        "attn_o_x16_max": 6,
+        "attn_proj_x16_max": 16
+      },
+      "ane_finite": true,
+      "ane_max_state_abs": 88.5,
+      "ane_vs_gpu_kl": 6.224454409675673e-06,
+      "ane_vs_gpu_max_logit_diff": 0.166,
+      "same_top1": true
+    },
+    "non_english": {
+      "peaks": {
+        "rms_in_x4_max": 31.719,
+        "conv_bx_x32_max": 199.5,
+        "conv_out_x32_max": 11.234,
+        "attn_o_x16_max": 9.195,
+        "attn_proj_x16_max": 12.398,
+        "mlp_h_x4_max": 208.875,
+        "mlp_w2_x4_max": 79.688
+      },
+      "worst_layer": {
+        "rms_in_x4_max": 22,
+        "conv_bx_x32_max": 0,
+        "conv_out_x32_max": 0,
+        "mlp_h_x4_max": 22,
+        "mlp_w2_x4_max": 1,
+        "attn_o_x16_max": 10,
+        "attn_proj_x16_max": 16
+      },
+      "ane_finite": true,
+      "ane_max_state_abs": 59.5,
+      "ane_vs_gpu_kl": 3.7669894936698256e-07,
+      "ane_vs_gpu_max_logit_diff": 0.0879,
+      "same_top1": true
+    }
+  },
+  "elapsed_sec": 47.76
+}

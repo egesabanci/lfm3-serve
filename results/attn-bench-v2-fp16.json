@@ -1,0 +1,140 @@
+{
+  "elapsed_sec": 1.51,
+  "swap_before": "vm.swapusage: total = 3072.00M  used = 1932.31M  free = 1139.69M  (encrypted)",
+  "swap_after": "vm.swapusage: total = 3072.00M  used = 1932.31M  free = 1139.69M  (encrypted)",
+  "quantize_2k_ms": 0.143,
+  "rows": [
+    {
+      "N": 32768,
+      "capacity": 262144,
+      "M": 1,
+      "kernel": "mlx_sdpa (sliced)",
+      "ms": 0.815,
+      "six_layer_ms": 4.89,
+      "gbps": 82.38,
+      "pct_gbps": 90.4,
+      "tflops": 0.33
+    },
+    {
+      "N": 32768,
+      "capacity": 262144,
+      "M": 1,
+      "kernel": "kernel_a_v2 fp16",
+      "ms": 0.811,
+      "six_layer_ms": 4.87,
+      "gbps": 82.71,
+      "pct_gbps": 90.8,
+      "tflops": 0.331
+    },
+    {
+      "N": 32768,
+      "capacity": 262144,
+      "M": 1,
+      "kernel": "kernel_a_v2 Q8",
+      "ms": 0.466,
+      "six_layer_ms": 2.8,
+      "gbps": 76.5,
+      "pct_gbps": 84.0,
+      "tflops": 0.576
+    },
+    {
+      "N": 32768,
+      "capacity": 262144,
+      "M": 8,
+      "kernel": "mlx_sdpa (sliced)",
+      "ms": 2.919,
+      "six_layer_ms": 17.51,
+      "gbps": 22.99,
+      "pct_gbps": 25.2,
+      "tflops": 0.736
+    },
+    {
+      "N": 32768,
+      "capacity": 262144,
+      "M": 8,
+      "kernel": "kernel_a_v2 fp16",
+      "ms": 1.3,
+      "six_layer_ms": 7.8,
+      "gbps": 51.63,
+      "pct_gbps": 56.7,
+      "tflops": 1.652
+    },
+    {
+      "N": 32768,
+      "capacity": 262144,
+      "M": 8,
+      "kernel": "kernel_a_v2 Q8",
+      "ms": 1.208,
+      "six_layer_ms": 7.25,
+      "gbps": 29.5,
+      "pct_gbps": 32.4,
+      "tflops": 1.777
+    },
+    {
+      "N": 262144,
+      "capacity": 262144,
+      "M": 1,
+      "kernel": "mlx_sdpa (sliced)",
+      "ms": 8.267,
+      "six_layer_ms": 49.6,
+      "gbps": 64.94,
+      "pct_gbps": 71.3,
+      "tflops": 0.26
+    },
+    {
+      "N": 262144,
+      "capacity": 262144,
+      "M": 1,
+      "kernel": "kernel_a_v2 fp16",
+      "ms": 6.054,
+      "six_layer_ms": 36.32,
+      "gbps": 88.68,
+      "pct_gbps": 97.3,
+      "tflops": 0.355
+    },
+    {
+      "N": 262144,
+      "capacity": 262144,
+      "M": 1,
+      "kernel": "kernel_a_v2 Q8",
+      "ms": 3.559,
+      "six_layer_ms": 21.35,
+      "gbps": 80.15,
+      "pct_gbps": 88.0,
+      "tflops": 0.603
+    },
+    {
+      "N": 262144,
+      "capacity": 262144,
+      "M": 8,
+      "kernel": "mlx_sdpa (sliced)",
+      "ms": 63.225,
+      "six_layer_ms": 379.35,
+      "gbps": 8.49,
+      "pct_gbps": 9.3,
+      "tflops": 0.272
+    },
+    {
+      "N": 262144,
+      "capacity": 262144,
+      "M": 8,
+      "kernel": "kernel_a_v2 fp16",
+      "ms": 9.97,
+      "six_layer_ms": 59.82,
+      "gbps": 53.85,
+      "pct_gbps": 59.1,
+      "tflops": 1.723
+    },
+    {
+      "N": 262144,
+      "capacity": 262144,
+      "M": 8,
+      "kernel": "kernel_a_v2 Q8",
+      "ms": 8.838,
+      "six_layer_ms": 53.03,
+      "gbps": 32.27,
+      "pct_gbps": 35.4,
+      "tflops": 1.944
+    }
+  ]
+}

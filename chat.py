@@ -150,7 +150,7 @@ class Chat:
     def read(self, ids):
         keep = self.s.reusable(ids); new = len(ids) - keep; total = seconds_to_read(keep, new); t0 = time.perf_counter(); self.halt = False
         first = new >= 2048 and self.s.use_ne and self.s.ne is None and not (ROOT / "models/ane/prompt/seg5.mlmodelc").exists()
-        if first: self.say("First long text: preparing the Neural Engine, about 70 s, only once.")
+        if first: self.say("First long text: preparing the Neural Engine, about 2 minutes, only once.")
         if new < 3000: self.s.read(ids, stop=self.stop); return
         def view(done):
             t = time.perf_counter() - t0; left = seconds_to_read(keep + done, new - done); g = Table.grid(padding=(0, 1)); g.add_row("  ", Spinner("dots", style="a"), Text("Reading", style="a"), ProgressBar(total=total, completed=total - left, width=28, complete_style=A, finished_style=B, style="grey30"), Text(f"{done:,} of {new:,} tokens", style="dim"), Text(f"{done / t:,.0f} tok/s" if done else "", style="dim"), Text(f"{clock(left)} left" if left else "", style="dim")); return g

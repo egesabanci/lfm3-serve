@@ -53,6 +53,7 @@ Guessing takes the next tokens from the text so far and checks 8 at once. It hel
 | `engine/kernels_attn.py` | the Metal kernels |
 | `engine/ne/` | the Neural Engine part |
 | `checks/` | correctness tests |
+| `results/` | the raw measurements behind the numbers above |
 | `docs/LESSONS.md` | hardware facts, traps, and ideas that didn't work |
 
 ## Known gaps
@@ -70,4 +71,21 @@ Guessing takes the next tokens from the text so far and checks 8 at once. It hel
 
 ## Setup from scratch
 
-Python 3.12 environment in `.venv-mlx` with `mlx==0.32.5 mlx-vlm==0.8.4 coremltools gguf transformers prompt_toolkit pypdf`. Put `LiquidAI/LFM3-1.7B` in `models/LFM3-1.7B` and `LFM3-1.7B-QAD-Q4_0.gguf` in `models/gguf/`. The first long prompt builds the Neural Engine files in `models/ane/` (2.5 GB, about 70 s).
+Python 3.12 environment in `.venv-mlx` with `mlx==0.32.5 mlx-vlm==0.8.4 coremltools gguf transformers prompt_toolkit pypdf`. Put `LiquidAI/LFM3-1.7B` in `models/LFM3-1.7B` and `LFM3-1.7B-QAD-Q4_0.gguf` in `models/gguf/`. The first long prompt builds the Neural Engine files in `models/ane/` (2.5 GB, about 2 minutes).
+
+### Only for the comparison tests
+
+These aren't needed for the chat, so they were deleted after round 1:
+
+```sh
+# Liquid's own code as the reference, and the full-precision model for llama.cpp (3.2 GB)
+uv venv --python 3.12 .venv
+uv pip install --python .venv/bin/python torch transformers huggingface_hub safetensors numpy sentencepiece gguf
+PYTHONPATH=third_party/llama.cpp/gguf-py .venv/bin/python third_party/llama.cpp/convert_hf_to_gguf.py models/LFM3-1.7B --outtype bf16 --outfile models/gguf/LFM3-1.7B-BF16.gguf
+
+# llama.cpp b344b48 goes in third_party/llama.cpp
+cmake -B build -DCMAKE_BUILD_TYPE=Release -DGGML_METAL=ON -DGGML_METAL_EMBED_LIBRARY=ON -DLLAMA_CURL=OFF -DLLAMA_BUILD_TESTS=OFF
+cmake --build build -j 5 --target llama-bench llama-cli llama-server llama-perplexity llama-batched-bench
+```
+
+The scripts in `probes/ane/` need `coremltools`, which is in `.venv-mlx`.

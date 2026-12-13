@@ -8,7 +8,7 @@ models/
 *.npz
 
 # Python
-.venv/
+.venv*/
 __pycache__/
 *.pyc
 
@@ -16,6 +16,7 @@ __pycache__/
 build/
 *.air
 *.metallib
+probes/roofline/roofline
 *.gputrace/
 
 .DS_Store

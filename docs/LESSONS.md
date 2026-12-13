@@ -95,6 +95,8 @@ Rules:
 6. Sliding attention only needs distances between tokens. Saving its keys unrotated lets every chunk use the same RoPE table.
 7. Compare saved states token by token. A kernel bug that broke 2 of 8 tokens never changed the text.
 
+**Unpack 4-bit weights with 32-bit math, then round once.** `mx.dequantize` with 16-bit scales rounds once on the GPU but twice on the CPU, and then 5% of the weights are one step off. Quality was the same (KL about 1e-4 either way, same top token in 4 of 4 prompts), but a near tie can turn out differently, and two builds don't match.
+
 ## 5. Ideas we tested and dropped
 
 | Idea | Result | Verdict |

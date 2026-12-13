@@ -3,7 +3,7 @@
 Segments: [0 1 | first half of 2] [second half of 2 | 3 4 5 | first half of 6] ... up to
 the first half of 22. Layer 22's last tokens and layer 23 run on the GPU (engine/prompt.py).
 """
-import pathlib, time, warnings
+import pathlib, time, warnings, shutil
 import numpy as np, mlx.core as mx
 from ..prompt import KEEP, read_chunk
 warnings.filterwarnings("ignore")
@@ -14,7 +14,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 F, f16 = np.float16, lambda a: np.array(a.astype(mx.float16))
 
 def weights(l):
-    full = lambda m: f16(mx.dequantize(m.weight, m.scales, m.biases, m.group_size, m.bits))
+    # 32-bit math, then one rounding: the same weights the GPU uses. In 16 bits the CPU rounds twice and 5% of them come out one step off.
+    full = lambda m: f16(mx.dequantize(m.weight, m.scales.astype(mx.float32), m.biases.astype(mx.float32), m.group_size, m.bits))
     m = l.feed_forward; p = {"w1": full(m.w1), "w2": full(m.w2), "w3": full(m.w3)}
     for n, x in dict(n1=l.operator_norm, n2=l.post_operator_norm, n3=l.ffn_norm, n4=l.post_ffn_norm).items(): p[n] = f16(x.weight)
     if l.layer_type == "conv": return p | {"in": full(l.conv.in_proj), "out": full(l.conv.out_proj), "c": f16(l.conv.conv.weight[:, :, 0])}
@@ -31,10 +32,9 @@ class SplitReader:
         for j, end in enumerate(g):
             s = [] if j == 0 else [(g[j - 1], "tail")]
             s += [(i, "conv" if L[i].layer_type == "conv" else "sliding") for i in range(g[j - 1] + 1 if j else 0, end)] + [(end, "head")]
-            self.plan.append(s); p = pathlib.Path(folder) / f"seg{j}.mlpackage"
-            if not p.exists(): p.parent.mkdir(parents=True, exist_ok=True); build([(i, k, weights(L[i])) for i, k in s], T).save(str(p))
-            c = p.with_suffix(".mlmodelc")                              # the compiled form loads much faster
-            if not c.exists(): ct.models.utils.compile_model(str(p), str(c))
+            self.plan.append(s); p = pathlib.Path(folder) / f"seg{j}.mlpackage"; c = p.with_suffix(".mlmodelc")
+            if not c.exists():                                              # only the compiled form is kept: it loads much faster, and the package is as big again
+                p.parent.mkdir(parents=True, exist_ok=True); build([(i, k, weights(L[i])) for i, k in s], T).save(str(p)); ct.models.utils.compile_model(str(p), str(c)); shutil.rmtree(p)
             self.models.append(ct.models.CompiledMLModel(str(c), compute_units=ct.ComputeUnit.CPU_AND_NE))
 
     def clock(self, name, t): self.ms[name] = self.ms.get(name, 0) + 1e3 * (time.perf_counter() - t); return time.perf_counter()

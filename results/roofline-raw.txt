@@ -1,0 +1,73 @@
+Command:
+cd probes/roofline && make && echo "=== RUN 1 ===" && sysctl vm.swapusage && ./roofline 1.5 && echo "=== RUN 2 ===" && ./roofline 1.5 && sysctl vm.swapusage
+
+Raw output:
+clang++ -O3 -std=c++17 -fobjc-arc -Wall -Wextra main.mm -o roofline -framework Metal -framework Foundation
+=== RUN 1 ===
+vm.swapusage: total = 0.00M  used = 0.00M  free = 0.00M  (encrypted)
+=== Apple Silicon Metal Roofline Probe ===
+GPU Name:                     Apple M3
+Unified Memory:               YES
+recommendedMaxWorkingSetSize: 11.84 GiB (12.71 GB)
+maxBufferLength:              8.88 GiB (9.53 GB)
+Supports Apple7/8/9/Metal3:   1 / 1 / 1 / 1
+Target sustained window:      1.50 s per test
+
+--- PART 1: Sustained Peak simdgroup_matrix Compute (register-resident) ---
+Kernel             |  Burst(TF) | SustGPU(TF) | SustWall(TF) |  Win(s) |   Checksum
+-------------------+------------+------------+------------+---------+-----------
+peak_mma_fp16_fp16 |      3.323 |      3.344 |      3.343 |    1.54 |       0.00
+peak_mma_fp16_fp32 |      3.263 |      3.306 |      3.305 |    1.56 |   85780.62
+peak_mma_bf16_fp32 |      3.288 |      3.309 |      3.308 |    1.56 |   81922.50
+peak_mma_bf16_bf16 |      2.945 |      2.953 |      2.953 |    1.51 |       0.00
+peak_mma_fp32_fp32 |      3.168 |      3.176 |      3.176 |    1.51 |   86129.38
+
+--- PART 2: Real Tiled GEMM at LFM3 MLP Shape (M=2048, N=7680, K=2048) ---
+Kernel             |  Burst(TF) | SustGPU(TF) | SustWall(TF) |  Win(s) | MaxErr(16pt)
+-------------------+------------+------------+------------+---------+-------------
+gemm_fp16_fp32     |      2.776 |      2.761 |      2.760 |    1.59 |  2.62e-06 OK
+gemm_bf16_fp32     |      2.763 |      2.753 |      2.753 |    1.59 |  6.56e-07 OK
+gemm_fp32_fp32     |      0.471 |      0.472 |      0.472 |    1.64 |  1.55e-06 OK
+
+--- PART 3: Uncacheable Memory Bandwidth (512 MB backing buffer) ---
+Kernel             | Burst(GB/s) |    SustGPU |   SustWall |  Win(s) |   Checksum
+-------------------+------------+------------+------------+---------+-----------
+bw_read_512MiB     |      92.33 |      91.24 |      91.23 |    1.60 |   1.44e+08
+bw_copy_256MiBx2   |      87.24 |      86.55 |      86.53 |    1.59 |       2.15
+bw_paged_4KiB_rnd  |      93.16 |      92.81 |      92.80 |    1.57 |   1.44e+08
+
+Note: GB/s uses decimal 1e9 bytes/s (matching Apple's 100 GB/s spec; divide by 1.0737 for GiB/s).
+=== RUN 2 ===
+=== Apple Silicon Metal Roofline Probe ===
+GPU Name:                     Apple M3
+Unified Memory:               YES
+recommendedMaxWorkingSetSize: 11.84 GiB (12.71 GB)
+maxBufferLength:              8.88 GiB (9.53 GB)
+Supports Apple7/8/9/Metal3:   1 / 1 / 1 / 1
+Target sustained window:      1.50 s per test
+
+--- PART 1: Sustained Peak simdgroup_matrix Compute (register-resident) ---
+Kernel             |  Burst(TF) | SustGPU(TF) | SustWall(TF) |  Win(s) |   Checksum
+-------------------+------------+------------+------------+---------+-----------
+peak_mma_fp16_fp16 |      3.360 |      3.350 |      3.349 |    1.54 |       0.00
+peak_mma_fp16_fp32 |      3.324 |      3.318 |      3.317 |    1.55 |   85780.62
+peak_mma_bf16_fp32 |      3.309 |      3.316 |      3.316 |    1.55 |   81922.50
+peak_mma_bf16_bf16 |      2.939 |      2.956 |      2.955 |    1.51 |       0.00
+peak_mma_fp32_fp32 |      3.174 |      3.180 |      3.180 |    1.51 |   86129.38
+
+--- PART 2: Real Tiled GEMM at LFM3 MLP Shape (M=2048, N=7680, K=2048) ---
+Kernel             |  Burst(TF) | SustGPU(TF) | SustWall(TF) |  Win(s) | MaxErr(16pt)
+-------------------+------------+------------+------------+---------+-------------
+gemm_fp16_fp32     |      2.751 |      2.764 |      2.764 |    1.59 |  2.62e-06 OK
+gemm_bf16_fp32     |      2.754 |      2.756 |      2.755 |    1.59 |  6.56e-07 OK
+gemm_fp32_fp32     |      0.473 |      0.475 |      0.475 |    1.63 |  1.55e-06 OK
+
+--- PART 3: Uncacheable Memory Bandwidth (512 MB backing buffer) ---
+Kernel             | Burst(GB/s) |    SustGPU |   SustWall |  Win(s) |   Checksum
+-------------------+------------+------------+------------+---------+-----------
+bw_read_512MiB     |      92.10 |      90.93 |      90.91 |    1.61 |   1.44e+08
+bw_copy_256MiBx2   |      87.49 |      86.70 |      86.69 |    1.59 |       2.15
+bw_paged_4KiB_rnd  |      93.03 |      93.44 |      93.42 |    1.56 |   1.44e+08
+
+Note: GB/s uses decimal 1e9 bytes/s (matching Apple's 100 GB/s spec; divide by 1.0737 for GiB/s).
+vm.swapusage: total = 0.00M  used = 0.00M  free = 0.00M  (encrypted)

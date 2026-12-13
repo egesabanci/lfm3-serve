@@ -1,0 +1,83 @@
+{
+  "M": 2048,
+  "H_q": 16,
+  "H_kv": 4,
+  "D": 128,
+  "dtype": "float16",
+  "cpu_reader_gb_s": 54.5,
+  "elapsed_sec": 14.68,
+  "rows": [
+    {
+      "label": "alone_N=512",
+      "N": 512,
+      "repeats": 512,
+      "kv_mb": 1.05,
+      "mask": "None",
+      "elapsed_s": 1.6049,
+      "tflops": 2.74
+    },
+    {
+      "label": "alone_N=1024",
+      "N": 1024,
+      "repeats": 256,
+      "kv_mb": 2.1,
+      "mask": "None",
+      "elapsed_s": 1.5672,
+      "tflops": 2.806
+    },
+    {
+      "label": "alone_N=4096",
+      "N": 4096,
+      "repeats": 64,
+      "kv_mb": 8.39,
+      "mask": "None",
+      "elapsed_s": 1.545,
+      "tflops": 2.847
+    },
+    {
+      "label": "alone_N=32768",
+      "N": 32768,
+      "repeats": 8,
+      "kv_mb": 67.11,
+      "mask": "None",
+      "elapsed_s": 1.5912,
+      "tflops": 2.764
+    },
+    {
+      "label": "alone_N=262144",
+      "N": 262144,
+      "repeats": 1,
+      "kv_mb": 536.87,
+      "mask": "None",
+      "elapsed_s": 1.6848,
+      "tflops": 2.61
+    },
+    {
+      "label": "alone_causal_262K",
+      "N": 262144,
+      "repeats": 1,
+      "kv_mb": 536.87,
+      "mask": "causal",
+      "elapsed_s": 1.6971,
+      "tflops": 2.581
+    },
+    {
+      "label": "memhog_N=1024",
+      "N": 1024,
+      "repeats": 256,
+      "kv_mb": 2.1,
+      "mask": "None",
+      "elapsed_s": 1.5904,
+      "tflops": 2.765
+    },
+    {
+      "label": "memhog_N=262144",
+      "N": 262144,
+      "repeats": 1,
+      "kv_mb": 536.87,
+      "mask": "None",
+      "elapsed_s": 2.0256,
+      "tflops": 2.171
+    }
+  ]
+}

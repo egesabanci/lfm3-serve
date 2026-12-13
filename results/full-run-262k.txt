@@ -1,0 +1,13 @@
+[transformers] PyTorch was not found. Models won't be available and only tokenizers, configuration and file/data utilities can be used.
+ 32,768 tokens    26.0 s  last chunk  2.02 s  extra swap -8 MB
+ 65,536 tokens    66.4 s  last chunk  2.96 s  extra swap -8 MB
+ 98,304 tokens   121.8 s  last chunk  3.89 s  extra swap -24 MB
+131,072 tokens   192.5 s  last chunk  4.89 s  extra swap -24 MB
+163,840 tokens   278.4 s  last chunk  5.86 s  extra swap -40 MB
+196,608 tokens   382.2 s  last chunk  7.07 s  extra swap -48 MB
+229,376 tokens   501.9 s  last chunk  7.79 s  extra swap -80 MB
+261,632 tokens   632.9 s  last chunk  7.35 s  extra swap -136 MB
+read 261,632 tokens in 632.9 s = 413 tok/s | wrote 512 at 35.2 tok/s (127 checks, 114 singles, 270/887 guesses right) | peak GPU 3.50 GB, extra swap -136 MB
+found: {'the harbor gate code': {'in answer': True, 'anywhere': True}, 'the greenhouse humidity limit in percent': {'in answer': True, 'anywhere': True}, 'the name of the backup server': {'in answer': True, 'anywhere': True}, "the library's lost-and-found shelf number": {'in answer': False, 'anywhere': False}}
+heat: Note: No thermal warning level has been recorded Note: No performance warning level has been recorded Note: No CPU power status has been recorded 
+text: 'n `-hf` model that is not downloaded yet) is loaded without memory checks; the measurement is retried once the model has been loaded successfully. ... Note: For example, a `hf-repo` in the config file still takes effect when you pass `-m` on the command line, so you may load a different model than expected. The backup server is kestrel-904." Let\'s find exact phrase.\n\nSearch: "kestrel-904". In the text: "Note: For example, a `hf-repo` in the config file still takes effect when you pass `-m` on the command line, you can also add GGUF based preset (see next section). ... The backup server is kestrel-904." Yes, near the end of the "Using multiple models" section: "The router itself never touches'

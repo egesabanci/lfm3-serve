@@ -20,7 +20,7 @@ if len(ids) + a.max_new > 262144: sys.exit(f"Too long: {len(ids):,} tokens of pr
 mx.set_cache_limit(1 << 30); lm = patch_model(load()); reader = None
 if len(ids) >= 4096 and not a.gpu_only:
     from engine.ne.split import SplitReader
-    reader = SplitReader(lm).read                                      # the first start builds the segments, about 70 s
+    reader = SplitReader(lm).read                                      # the first start builds the segments, about 2 minutes
 shown, out = "", []
 def show(new):
     global shown

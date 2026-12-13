@@ -1,0 +1,284 @@
+{
+  "ctx": 8192,
+  "tail_positions": 512,
+  "bar": {
+    "top1_min": 0.99,
+    "kl_max": 0.005
+  },
+  "kv_quant": {
+    "Q8": {
+      "top1_match": 0.9961,
+      "kl_vs_fp16": 0.000724,
+      "max_logit_diff": 1.5303,
+      "pass_bar": true,
+      "kv_gb_262k": 1.711,
+      "eval_sec": 9.8
+    },
+    "K4_V8": {
+      "top1_match": 0.9492,
+      "kl_vs_fp16": 0.038964,
+      "max_logit_diff": 9.8945,
+      "pass_bar": false,
+      "kv_gb_262k": 1.359,
+      "eval_sec": 9.8
+    },
+    "K8_V4": {
+      "top1_match": 0.9883,
+      "kl_vs_fp16": 0.005063,
+      "max_logit_diff": 6.479,
+      "pass_bar": false,
+      "kv_gb_262k": 1.359,
+      "eval_sec": 9.81
+    },
+    "K4_V4": {
+      "top1_match": 0.9473,
+      "kl_vs_fp16": 0.043618,
+      "max_logit_diff": 9.1836,
+      "pass_bar": false,
+      "kv_gb_262k": 1.007,
+      "eval_sec": 9.81
+    }
+  },
+  "paged_decode_c": {
+    "n_steps": 99,
+    "n_think": 99,
+    "n_answer": 0,
+    "layers": {
+      "L02": {
+        "P32_oracle_head": {
+          "all": 0.8718,
+          "p10_worst": 0.8428,
+          "think": 0.8718,
+          "answer": null
+        },
+        "P32_oracle_kvgroup": {
+          "all": 0.8516,
+          "p10_worst": 0.8069,
+          "think": 0.8516,
+          "answer": null
+        },
+        "P32_quest_nope_kvgroup": {
+          "all": 0.7292,
+          "p10_worst": 0.5687,
+          "think": 0.7292,
+          "answer": null
+        },
+        "P16_oracle_head": {
+          "all": 0.883,
+          "p10_worst": 0.8583,
+          "think": 0.883,
+          "answer": null
+        },
+        "P16_oracle_kvgroup": {
+          "all": 0.8618,
+          "p10_worst": 0.8263,
+          "think": 0.8618,
+          "answer": null
+        },
+        "P16_quest_nope_kvgroup": {
+          "all": 0.6634,
+          "p10_worst": 0.5071,
+          "think": 0.6634,
+          "answer": null
+        }
+      },
+      "L06": {
+        "P32_oracle_head": {
+          "all": 0.9167,
+          "p10_worst": 0.8292,
+          "think": 0.9167,
+          "answer": null
+        },
+        "P32_oracle_kvgroup": {
+          "all": 0.9077,
+          "p10_worst": 0.807,
+          "think": 0.9077,
+          "answer": null
+        },
+        "P32_quest_nope_kvgroup": {
+          "all": 0.8232,
+          "p10_worst": 0.5649,
+          "think": 0.8232,
+          "answer": null
+        },
+        "P16_oracle_head": {
+          "all": 0.9304,
+          "p10_worst": 0.8516,
+          "think": 0.9304,
+          "answer": null
+        },
+        "P16_oracle_kvgroup": {
+          "all": 0.9207,
+          "p10_worst": 0.8292,
+          "think": 0.9207,
+          "answer": null
+        },
+        "P16_quest_nope_kvgroup": {
+          "all": 0.8313,
+          "p10_worst": 0.6449,
+          "think": 0.8313,
+          "answer": null
+        }
+      },
+      "L10": {
+        "P32_oracle_head": {
+          "all": 0.8918,
+          "p10_worst": 0.7961,
+          "think": 0.8918,
+          "answer": null
+        },
+        "P32_oracle_kvgroup": {
+          "all": 0.8812,
+          "p10_worst": 0.7784,
+          "think": 0.8812,
+          "answer": null
+        },
+        "P32_quest_nope_kvgroup": {
+          "all": 0.7978,
+          "p10_worst": 0.5732,
+          "think": 0.7978,
+          "answer": null
+        },
+        "P16_oracle_head": {
+          "all": 0.9142,
+          "p10_worst": 0.836,
+          "think": 0.9142,
+          "answer": null
+        },
+        "P16_oracle_kvgroup": {
+          "all": 0.9033,
+          "p10_worst": 0.8149,
+          "think": 0.9033,
+          "answer": null
+        },
+        "P16_quest_nope_kvgroup": {
+          "all": 0.7971,
+          "p10_worst": 0.5938,
+          "think": 0.7971,
+          "answer": null
+        }
+      },
+      "L14": {
+        "P32_oracle_head": {
+          "all": 0.9043,
+          "p10_worst": 0.8122,
+          "think": 0.9043,
+          "answer": null
+        },
+        "P32_oracle_kvgroup": {
+          "all": 0.8924,
+          "p10_worst": 0.7836,
+          "think": 0.8924,
+          "answer": null
+        },
+        "P32_quest_nope_kvgroup": {
+          "all": 0.8213,
+          "p10_worst": 0.5934,
+          "think": 0.8213,
+          "answer": null
+        },
+        "P16_oracle_head": {
+          "all": 0.9276,
+          "p10_worst": 0.8585,
+          "think": 0.9276,
+          "answer": null
+        },
+        "P16_oracle_kvgroup": {
+          "all": 0.916,
+          "p10_worst": 0.8339,
+          "think": 0.916,
+          "answer": null
+        },
+        "P16_quest_nope_kvgroup": {
+          "all": 0.858,
+          "p10_worst": 0.7194,
+          "think": 0.858,
+          "answer": null
+        }
+      },
+      "L18": {
+        "P32_oracle_head": {
+          "all": 0.6234,
+          "p10_worst": 0.575,
+          "think": 0.6234,
+          "answer": null
+        },
+        "P32_oracle_kvgroup": {
+          "all": 0.6228,
+          "p10_worst": 0.5735,
+          "think": 0.6228,
+          "answer": null
+        },
+        "P32_quest_nope_kvgroup": {
+          "all": 0.6088,
+          "p10_worst": 0.556,
+          "think": 0.6088,
+          "answer": null
+        },
+        "P16_oracle_head": {
+          "all": 0.6349,
+          "p10_worst": 0.5852,
+          "think": 0.6349,
+          "answer": null
+        },
+        "P16_oracle_kvgroup": {
+          "all": 0.6343,
+          "p10_worst": 0.5838,
+          "think": 0.6343,
+          "answer": null
+        },
+        "P16_quest_nope_kvgroup": {
+          "all": 0.6187,
+          "p10_worst": 0.5674,
+          "think": 0.6187,
+          "answer": null
+        }
+      },
+      "L22": {
+        "P32_oracle_head": {
+          "all": 0.867,
+          "p10_worst": 0.7383,
+          "think": 0.867,
+          "answer": null
+        },
+        "P32_oracle_kvgroup": {
+          "all": 0.8552,
+          "p10_worst": 0.7195,
+          "think": 0.8552,
+          "answer": null
+        },
+        "P32_quest_nope_kvgroup": {
+          "all": 0.7836,
+          "p10_worst": 0.5714,
+          "think": 0.7836,
+          "answer": null
+        },
+        "P16_oracle_head": {
+          "all": 0.8922,
+          "p10_worst": 0.7841,
+          "think": 0.8922,
+          "answer": null
+        },
+        "P16_oracle_kvgroup": {
+          "all": 0.8796,
+          "p10_worst": 0.7593,
+          "think": 0.8796,
+          "answer": null
+        },
+        "P16_quest_nope_kvgroup": {
+          "all": 0.8114,
+          "p10_worst": 0.6464,
+          "think": 0.8114,
+          "answer": null
+        }
+      }
+    }
+  },
+  "generated_preview": "We need to answer two questions based on the provided text.\n\nFirst question: \"explain how LFM3's global attention layers differ from its sliding-window layers in terms of RoPE, gating, and cache layout\"\n\nWe need to find relevant info in the text. The text is huge, but we can search for \"sliding-window\", \"RoPE\", \"gating\", \"cache layout\", etc.\n\nFrom the provided parts:\n\n- In the \"Backbone Architecture\" section",
+  "peak_gb": 2.61,
+  "swap": [
+    "3754.94M",
+    "3714.94M"
+  ],
+  "elapsed_sec": 62.48
+}

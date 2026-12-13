@@ -1,0 +1,79 @@
+{
+  "rollback_bit_exact": {
+    "k=4": {
+      "global": 0.0,
+      "swa": 0.0,
+      "conv": 0.0
+    },
+    "k=6": {
+      "global": 0.0,
+      "swa": 0.0,
+      "conv": 0.0
+    }
+  },
+  "logit_check": {
+    "positions": 256,
+    "top1_match_vs_16b": 0.9961,
+    "kl_vs_16b": 4.8e-05,
+    "max_logit_diff": 0.2246
+  },
+  "prompts": [
+    {
+      "prompt": "code_edit",
+      "prompt_tokens": 287,
+      "generated_tokens": 160,
+      "exact_greedy_match": true,
+      "diff_info": null,
+      "off_tok_s": 61.5,
+      "on_tok_s": 79.5,
+      "speedup": 1.29,
+      "verify_steps": 17,
+      "single_steps": 111,
+      "total_drafted": 113,
+      "total_accepted_drafts": 31,
+      "draft_accept_rate": 0.274,
+      "mean_tokens_per_step": 1.25,
+      "preview": "<think>We need to add a new method `clear_expired(now_ms)` to the existing class `ShardCacheManager`. The method should clear entries that have expired as of `now_ms`. The existing methods and fields must remain unchanged.\n\nWe need to under"
+    },
+    {
+      "prompt": "grounded_qa_json",
+      "prompt_tokens": 216,
+      "generated_tokens": 160,
+      "exact_greedy_match": true,
+      "diff_info": null,
+      "off_tok_s": 65.0,
+      "on_tok_s": 170.4,
+      "speedup": 2.62,
+      "verify_steps": 22,
+      "single_steps": 36,
+      "total_drafted": 153,
+      "total_accepted_drafts": 101,
+      "draft_accept_rate": 0.66,
+      "mean_tokens_per_step": 2.76,
+      "preview": "<think>We need to extract a JSON summary from the deployment report. The report lists three services. For each, we need to produce an entry in a JSON array with fields: service, region, status, p95_latency_ms, error_code, owner.\n\nWe must ke"
+    },
+    {
+      "prompt": "thinking_math",
+      "prompt_tokens": 59,
+      "generated_tokens": 160,
+      "exact_greedy_match": false,
+      "diff_info": {
+        "first_diff_idx": 102,
+        "off_tok": 2754,
+        "on_tok": 3348,
+        "top1_top2_margin": 0.01562
+      },
+      "off_tok_s": 65.2,
+      "on_tok_s": 110.6,
+      "speedup": 1.7,
+      "verify_steps": 20,
+      "single_steps": 71,
+      "total_drafted": 138,
+      "total_accepted_drafts": 68,
+      "draft_accept_rate": 0.493,
+      "mean_tokens_per_step": 1.76,
+      "preview": "<think>We need to parse the problem: \"A server processes 128 chunks of 2,048 tokens. Each chunk takes 0.40 seconds of fixed work plus 0.08 seconds per prior chunk. What is the exact total time in seconds and in minutes? Show your steps clea"
+    }
+  ],
+  "elapsed_sec": 24.78
+}
