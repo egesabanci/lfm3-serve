@@ -29,7 +29,7 @@ def watch(n, h):
     if len(log) % 16 == 0 or n == len(ids): print(f"{n:>7,} tokens  {t:6.1f} s  last chunk {t - (log[-2][1] if len(log) > 1 else 0):5.2f} s  extra swap {s:.0f} MB", flush=True)
     if bad or s > 1024 or t > LIMIT: json.dump({"stopped": True, "bad_numbers": bad, "log": log}, open(out, "w")); sys.exit(f"STOPPED at {n:,} tokens: bad numbers {bad}, extra swap {s:.0f} MB, {t:.0f} s")
 r = generate_greedy(lm, ids, max_new_tokens=NEW, speculative=True, reader=lambda i, c: sr.read(i, c, watch)); text = tok.decode(r.tokens)
-answer = text.split("</think>")[-1]; found = {n: {"in answer": v in answer, "anywhere": v in text} for _, n, v in facts}
+answer = text.split("</think>", 1)[1] if "</think>" in text else ""; found = {n: {"in answer": v in answer, "anywhere": v in text} for _, n, v in facts}
 res = {"prompt_tokens": len(ids), "read_s": r.prefill_sec, "read_tps": len(ids) / r.prefill_sec, "written": r.total_generated, "write_tps": r.tok_per_sec, "checks": r.verify_steps, "singles": r.single_steps, "guessed": r.total_drafted, "guesses_right": r.total_accepted_drafts,
        "found": found, "peak_gpu_gb": mx.get_peak_memory() / 1e9, "extra_swap_mb": swap() - s0, "ms": sr.ms, "log": log, "text": text}
 json.dump(res, open(out, "w"), indent=1)

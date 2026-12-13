@@ -10,6 +10,7 @@ warnings.filterwarnings("ignore")
 import coremltools as ct
 from .segment import build, UP_CONV, UP_ATTN, W
 T = 2048
+ROOT = pathlib.Path(__file__).resolve().parents[2]
 F, f16 = np.float16, lambda a: np.array(a.astype(mx.float16))
 
 def weights(l):
@@ -24,7 +25,7 @@ def turn(x, pos, base):                                                # full Ro
     a, b = mx.split(x.astype(mx.float32), 2, -1); return mx.concatenate([a * c - b * s, b * c + a * s], -1)
 
 class SplitReader:
-    def __init__(self, lm, folder="models/ane/prompt"):
+    def __init__(self, lm, folder=ROOT / "models/ane/prompt"):
         self.lm, L = lm, lm.model.layers; g = [i for i, l in enumerate(L) if l.layer_type == "full_attention"]; self.globals = g
         self.plan, self.models, self.ms = [], [], {}
         for j, end in enumerate(g):

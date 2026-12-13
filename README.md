@@ -24,14 +24,14 @@ One real prompt of 261,632 tokens (the LFM3 paper plus llama.cpp's docs and code
 | Writing with a full context | 35.2 tokens/s with guessing, about 26 without |
 | Peak GPU memory | 3.50 GB, plus about 2.5 GB of weights for the Neural Engine |
 | Extra swap, slowdown from heat | none |
-| Hidden facts found | 3 of 4. The fourth is unknown: the 512-token limit cut the answer off |
+| Hidden facts found | 3 of 4 found in the thinking trace; the 512-token limit cut off before the fourth fact and final answer |
 
 Tokens per second against llama.cpp (QAD-Q4_0 on the same Mac):
 
 | Context | Reading, ours | Reading, llama.cpp | Writing, ours | Writing, llama.cpp |
 |---|---|---|---|---|
 | 8K | 1,396 | 861 | ~61 | 66 |
-| 32K | 1,260 | 676 | ~53 | 55 |
+| 32K | 1,262 | 676 | ~53 | 55 |
 | 64K | 987 | 504 | 46 | 38 |
 | 262K | **413** | ~200 | **26** | ~13 to 16 |
 
