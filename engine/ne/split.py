@@ -45,6 +45,7 @@ class SplitReader:
             c = cache[i]
             if l.layer_type == "conv": self.state[f"c{i}"] = f16(c[0][0].astype(mx.float32).T * UP_CONV)[None, :, None]
             elif l.layer_type == "sliding_attention":
+                assert c.offset >= W - 1, f"SplitReader needs >= {W - 1} tokens already read, got {c.offset}"
                 n = c.keys.shape[2]; k = turn(c.keys[0], -mx.arange(c.offset - n, c.offset), l.self_attn.rope.base)      # 255 kept, the oldest slot is never read
                 for name, t in (("k", k), ("v", c.values[0])): self.state[f"{name}{i}"] = f16(mx.pad(t.transpose(0, 2, 1), [(0, 0), (0, 0), (W - n, 0)]))[:, :, None]
 

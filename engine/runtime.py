@@ -18,6 +18,7 @@ from engine.cache import (
     rollback_hybrid_cache,
 )
 from engine.kernels_attn import get_attn_kernels
+from engine.prompt import read_chunk
 
 
 def patch_model(lm: Any) -> Any:
@@ -192,16 +193,16 @@ def generate_greedy(
         eos = lm.config.eos_token_id
         eos_token_ids = {eos} if isinstance(eos, int) else set(eos or ())
 
-    # 1. Chunked prefill
+    # 1. Chunked prefill (skips dead L22 attention/MLP & L23 via engine/prompt.read_chunk)
     t0 = time.perf_counter()
     p_arr = mx.array(prompt_ids, dtype=mx.int32)[None]
     n_p = len(prompt_ids)
     last_logits = None
     for s in range(0, n_p, chunk_size):
         e = min(s + chunk_size, n_p)
-        h = lm.model(p_arr[:, s:e], cache)
+        h_last = read_chunk(lm, p_arr[:, s:e], cache)
         if e == n_p:
-            last_logits = lm.model.embed_tokens.as_linear(h[:, -1:, :])
+            last_logits = lm.model.embed_tokens.as_linear(h_last)
             mx.eval(last_logits, *[c.state for c in cache if c.state])
         else:
             mx.eval(*[c.state for c in cache if c.state])

@@ -5,9 +5,10 @@ active length `N` and `kv_stride` (`capacity`) and set `ensure_row_contiguous=Fa
 never trigger a 3.2 GB copy.
 
 Includes:
+  - A1-Q8 (`M > 8`):    64 Q-rows/TG (4 Q-heads x 16 queries), 8 SGs, 16 KB TG SRAM, direct Q8 KV prefill (2.87 TF alone / 2.86 TF under DRAM load)
   - A2 (`M == 1`):      Explicit 4:1 GQA 2-pass Split-K FlashDecoding (FP16/BF16 and Fused Q8 KV)
   - A3 (`2 <= M <= 8`): 12.7 KB 2x-occupancy Split-K simdgroup_matrix GQA-4:1 verify (FP16/BF16 and Fused Q8 KV)
-  - Q8 KV helpers:      `quantize_chunk_q8` (packs L new tokens in <0.15ms) and `dequant_kv_q8` (for M > 8 Steel prefill)
+  - Q8 KV helpers:      `quantize_chunk_q8` (packs L new tokens in <0.15ms) and `dequant_kv_q8` (Steel fallback)
 """
 
 from __future__ import annotations
@@ -664,6 +665,254 @@ _DEQUANT_KV_Q8_SRC = """
 """
 
 
+# ----------------------------------------------------------------------------
+# A1-Q8 Prefill (M > 8): Apple9 GQA-4:1 Shared-KV Direct-Q8 FlashAttention (Try #4 winner: 4a_vt4_latepref)
+#   - 1 TG = 1 KV head x all 4 Q heads x BQ=16 queries = 64 Q-rows, 8 SGs (256 threads), exact 16 KB TG SRAM (2 TGs/core)
+#   - Pre-transposed K_sh[128][32] (8 KB) + V_sh[32][128] (8 KB); 100% in-register softmax via simdgroup_matrix::thread_elements()
+#   - Late uint4 prefetch after softmax overlaps DRAM loads with all 64 P x V MMAs; 120.5 FLOPs/byte (3.8x MLX Steel)
+# params: uint[6] = {M, N, kv_stride, q_offset, causal, scale_bits}
+# ----------------------------------------------------------------------------
+_PREFILL_Q8_A1_SRC = """
+    constexpr uint D = 128u;
+    constexpr uint KS = 128u;
+    const uint M = params[0];
+    const uint N = params[1];
+    const uint kv_stride = params[2];
+    const uint q_offset = params[3];
+    const uint causal = params[4];
+    const float scale_log2e = as_type<float>(params[5]) * LOG2E;
+    const half scale_h = half(scale_log2e);
+
+    const uint q_tile = threadgroup_position_in_grid.x;
+    const uint kv_head = threadgroup_position_in_grid.y;
+    const uint tid = thread_position_in_threadgroup.x;
+    const uint sg = simdgroup_index_in_threadgroup;
+    const uint lane = thread_index_in_simdgroup;
+
+    const uint g = sg >> 1u;
+    const uint sub = sg & 1u;
+    const uint q_head = kv_head * 4u + g;
+    const uint q_row_base = q_tile * 16u + sub * 8u;
+
+    // Verified Apple9 M3 simdgroup_matrix<float/half, 8, 8> hardware lane layout (4-lane row XOR = 1, 8)
+    const uint row_in_8 = ((lane >> 1u) & 3u) | ((lane >> 2u) & 4u);
+    const uint col0_in_8 = ((lane & 1u) << 1u) | ((lane >> 1u) & 4u);
+    const int my_lim = causal ? min(int(N), int(q_offset + q_row_base + row_in_8) + 1) : int(N);
+
+    threadgroup half K_sh[128u * 32u];
+    threadgroup half V_sh[32u * 128u];
+
+    simdgroup_matrix<half, 8, 8> Q_reg[16];
+    device const half* q_ptr = Q + ulong(q_head) * M * D;
+    if (q_tile * 16u + 16u <= M) {
+        #pragma clang loop unroll(full)
+        for (uint d = 0; d < 16u; ++d) {
+            simdgroup_load(Q_reg[d], q_ptr + ulong(q_row_base) * D + d * 8u, D);
+            Q_reg[d].thread_elements()[0] *= scale_h;
+            Q_reg[d].thread_elements()[1] *= scale_h;
+        }
+    } else {
+        for (uint phase = 0; phase < 2u; ++phase) {
+            if ((sg >> 2u) == phase) {
+                uint lsg = sg & 3u;
+                for (uint r = 0; r < 8u; ++r) {
+                    uint gr = min(q_row_base + r, M - 1u);
+                    for (uint c = lane; c < D; c += 32u) {
+                        V_sh[(lsg * 8u + r) * KS + c] = half(float(q_ptr[ulong(gr) * D + c]) * scale_log2e);
+                    }
+                }
+            }
+            threadgroup_barrier(mem_flags::mem_threadgroup);
+            if ((sg >> 2u) == phase) {
+                uint lsg = sg & 3u;
+                #pragma clang loop unroll(full)
+                for (uint d = 0; d < 16u; ++d) simdgroup_load(Q_reg[d], V_sh + (lsg * 8u) * KS + d * 8u, KS);
+            }
+            threadgroup_barrier(mem_flags::mem_threadgroup);
+        }
+    }
+
+    simdgroup_matrix<float, 8, 8> O_acc[16];
+    #pragma clang loop unroll(full)
+    for (uint d = 0; d < 16u; ++d) O_acc[d] = make_filled_simdgroup_matrix<float, 8, 8>(0.0f);
+    float m_row = -INFINITY;
+    float l_row = 0.0f;
+
+    const uint tile_max_q = min(q_tile * 16u + 15u, M - 1u);
+    const uint n_limit = causal ? min(N, q_offset + tile_max_q + 1u) : N;
+
+    device const int8_t* kq_head = K_q + ulong(kv_head) * kv_stride * D;
+    device const half* ks_head = K_s + ulong(kv_head) * kv_stride * 4u;
+    device const int8_t* vq_head = V_q + ulong(kv_head) * kv_stride * D;
+    device const half* vs_head = V_s + ulong(kv_head) * kv_stride * 4u;
+
+    const uint k_local = tid >> 3u;
+    const uint chunk16 = tid & 7u;
+    const uint d0 = chunk16 * 16u;
+    const uint grp = chunk16 >> 1u;
+
+    uint4 rk_cur = uint4(0), rv_cur = uint4(0);
+    half sk_cur = half(0), sv_cur = half(0);
+    if (k_local < N) {
+        rk_cur = reinterpret_cast<device const uint4*>(kq_head + ulong(k_local) * 128u + d0)[0];
+        sk_cur = ks_head[ulong(k_local) * 4u + grp];
+        rv_cur = reinterpret_cast<device const uint4*>(vq_head + ulong(k_local) * 128u + d0)[0];
+        sv_cur = vs_head[ulong(k_local) * 4u + grp];
+    }
+
+    for (uint kb = 0; kb < n_limit; kb += 32u) {
+        {
+            char4 c0 = as_type<char4>(rk_cur.x), c1 = as_type<char4>(rk_cur.y);
+            char4 c2 = as_type<char4>(rk_cur.z), c3 = as_type<char4>(rk_cur.w);
+            half4 h0 = half4(c0) * sk_cur, h1 = half4(c1) * sk_cur, h2 = half4(c2) * sk_cur, h3 = half4(c3) * sk_cur;
+            K_sh[(d0 +  0u) * 32u + k_local] = h0.x; K_sh[(d0 +  1u) * 32u + k_local] = h0.y;
+            K_sh[(d0 +  2u) * 32u + k_local] = h0.z; K_sh[(d0 +  3u) * 32u + k_local] = h0.w;
+            K_sh[(d0 +  4u) * 32u + k_local] = h1.x; K_sh[(d0 +  5u) * 32u + k_local] = h1.y;
+            K_sh[(d0 +  6u) * 32u + k_local] = h1.z; K_sh[(d0 +  7u) * 32u + k_local] = h1.w;
+            K_sh[(d0 +  8u) * 32u + k_local] = h2.x; K_sh[(d0 +  9u) * 32u + k_local] = h2.y;
+            K_sh[(d0 + 10u) * 32u + k_local] = h2.z; K_sh[(d0 + 11u) * 32u + k_local] = h2.w;
+            K_sh[(d0 + 12u) * 32u + k_local] = h3.x; K_sh[(d0 + 13u) * 32u + k_local] = h3.y;
+            K_sh[(d0 + 14u) * 32u + k_local] = h3.z; K_sh[(d0 + 15u) * 32u + k_local] = h3.w;
+
+            threadgroup half4* vd = reinterpret_cast<threadgroup half4*>(V_sh + k_local * 128u + d0);
+            vd[0] = half4(as_type<char4>(rv_cur.x)) * sv_cur;
+            vd[1] = half4(as_type<char4>(rv_cur.y)) * sv_cur;
+            vd[2] = half4(as_type<char4>(rv_cur.z)) * sv_cur;
+            vd[3] = half4(as_type<char4>(rv_cur.w)) * sv_cur;
+        }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+
+        simdgroup_matrix<float, 8, 8> S_acc[4];
+        S_acc[0] = make_filled_simdgroup_matrix<float, 8, 8>(0.0f);
+        S_acc[1] = make_filled_simdgroup_matrix<float, 8, 8>(0.0f);
+        S_acc[2] = make_filled_simdgroup_matrix<float, 8, 8>(0.0f);
+        S_acc[3] = make_filled_simdgroup_matrix<float, 8, 8>(0.0f);
+
+        #pragma clang loop unroll(full)
+        for (uint d = 0; d < 16u; ++d) {
+            simdgroup_matrix<half, 8, 8> kt0, kt1, kt2, kt3;
+            simdgroup_load(kt0, K_sh + (d * 8u) * 32u +  0u, 32u);
+            simdgroup_load(kt1, K_sh + (d * 8u) * 32u +  8u, 32u);
+            simdgroup_load(kt2, K_sh + (d * 8u) * 32u + 16u, 32u);
+            simdgroup_load(kt3, K_sh + (d * 8u) * 32u + 24u, 32u);
+            simdgroup_multiply_accumulate(S_acc[0], Q_reg[d], kt0, S_acc[0]);
+            simdgroup_multiply_accumulate(S_acc[1], Q_reg[d], kt1, S_acc[1]);
+            simdgroup_multiply_accumulate(S_acc[2], Q_reg[d], kt2, S_acc[2]);
+            simdgroup_multiply_accumulate(S_acc[3], Q_reg[d], kt3, S_acc[3]);
+        }
+
+        float block_m = -INFINITY;
+        #pragma clang loop unroll(full)
+        for (uint j = 0; j < 4u; ++j) {
+            float s0 = S_acc[j].thread_elements()[0];
+            float s1 = S_acc[j].thread_elements()[1];
+            int k0 = int(kb + j * 8u + col0_in_8);
+            if (k0 >= my_lim)     s0 = -INFINITY;
+            if (k0 + 1 >= my_lim) s1 = -INFINITY;
+            S_acc[j].thread_elements()[0] = s0;
+            S_acc[j].thread_elements()[1] = s1;
+            block_m = max(block_m, max(s0, s1));
+        }
+        block_m = max(block_m, simd_shuffle_xor(block_m, 1));
+        block_m = max(block_m, simd_shuffle_xor(block_m, 8));
+        float new_m = max(m_row, block_m);
+        float alpha = (m_row > -1e30f && new_m > -1e30f) ? fast::exp2(m_row - new_m) : 0.0f;
+
+        if (alpha != 1.0f) {
+            #pragma clang loop unroll(full)
+            for (uint d = 0; d < 16u; ++d) {
+                O_acc[d].thread_elements()[0] *= alpha;
+                O_acc[d].thread_elements()[1] *= alpha;
+            }
+        }
+
+        simdgroup_matrix<half, 8, 8> P_tile[4];
+        float block_l = 0.0f;
+        #pragma clang loop unroll(full)
+        for (uint j = 0; j < 4u; ++j) {
+            float s0 = S_acc[j].thread_elements()[0];
+            float s1 = S_acc[j].thread_elements()[1];
+            float p0 = (s0 > -1e30f) ? fast::exp2(s0 - new_m) : 0.0f;
+            float p1 = (s1 > -1e30f) ? fast::exp2(s1 - new_m) : 0.0f;
+            P_tile[j].thread_elements()[0] = half(p0);
+            P_tile[j].thread_elements()[1] = half(p1);
+            block_l += p0 + p1;
+        }
+        block_l += simd_shuffle_xor(block_l, 1);
+        block_l += simd_shuffle_xor(block_l, 8);
+        l_row = l_row * alpha + block_l;
+        m_row = new_m;
+
+        {
+            const uint gk_next = kb + 32u + k_local;
+            if (gk_next < N) {
+                rk_cur = reinterpret_cast<device const uint4*>(kq_head + ulong(gk_next) * 128u + d0)[0];
+                sk_cur = ks_head[ulong(gk_next) * 4u + grp];
+                rv_cur = reinterpret_cast<device const uint4*>(vq_head + ulong(gk_next) * 128u + d0)[0];
+                sv_cur = vs_head[ulong(gk_next) * 4u + grp];
+            } else {
+                rk_cur = uint4(0); sk_cur = half(0);
+                rv_cur = uint4(0); sv_cur = half(0);
+            }
+        }
+
+        #pragma clang loop unroll(full)
+        for (uint j = 0; j < 4u; ++j) {
+            #pragma clang loop unroll(full)
+            for (uint d = 0; d < 16u; d += 4u) {
+                simdgroup_matrix<half, 8, 8> vt0, vt1, vt2, vt3;
+                simdgroup_load(vt0, V_sh + (j * 8u * 128u) + (d + 0u) * 8u, 128u);
+                simdgroup_load(vt1, V_sh + (j * 8u * 128u) + (d + 1u) * 8u, 128u);
+                simdgroup_load(vt2, V_sh + (j * 8u * 128u) + (d + 2u) * 8u, 128u);
+                simdgroup_load(vt3, V_sh + (j * 8u * 128u) + (d + 3u) * 8u, 128u);
+                simdgroup_multiply_accumulate(O_acc[d + 0u], P_tile[j], vt0, O_acc[d + 0u]);
+                simdgroup_multiply_accumulate(O_acc[d + 1u], P_tile[j], vt1, O_acc[d + 1u]);
+                simdgroup_multiply_accumulate(O_acc[d + 2u], P_tile[j], vt2, O_acc[d + 2u]);
+                simdgroup_multiply_accumulate(O_acc[d + 3u], P_tile[j], vt3, O_acc[d + 3u]);
+            }
+        }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+    }
+
+    float inv_l = (l_row > 0.0f) ? (1.0f / l_row) : 0.0f;
+    device half* o_ptr = Out + ulong(q_head) * M * D;
+    if (q_tile * 16u + 16u <= M) {
+        #pragma clang loop unroll(full)
+        for (uint d = 0; d < 16u; ++d) {
+            simdgroup_matrix<half, 8, 8> oh;
+            oh.thread_elements()[0] = half(O_acc[d].thread_elements()[0] * inv_l);
+            oh.thread_elements()[1] = half(O_acc[d].thread_elements()[1] * inv_l);
+            simdgroup_store(oh, o_ptr + ulong(q_row_base) * D + d * 8u, D);
+        }
+    } else {
+        for (uint phase = 0; phase < 2u; ++phase) {
+            if ((sg >> 2u) == phase) {
+                uint lsg = sg & 3u;
+                #pragma clang loop unroll(full)
+                for (uint d = 0; d < 16u; ++d) {
+                    simdgroup_matrix<half, 8, 8> oh;
+                    oh.thread_elements()[0] = half(O_acc[d].thread_elements()[0] * inv_l);
+                    oh.thread_elements()[1] = half(O_acc[d].thread_elements()[1] * inv_l);
+                    simdgroup_store(oh, V_sh + (lsg * 8u) * KS + d * 8u, KS);
+                }
+            }
+            threadgroup_barrier(mem_flags::mem_threadgroup);
+            if ((sg >> 2u) == phase) {
+                uint lsg = sg & 3u;
+                for (uint r = 0; r < 8u; ++r) {
+                    if (q_row_base + r < M) {
+                        for (uint c = lane; c < D; c += 32u) {
+                            o_ptr[ulong(q_row_base + r) * D + c] = V_sh[(lsg * 8u + r) * KS + c];
+                        }
+                    }
+                }
+            }
+            threadgroup_barrier(mem_flags::mem_threadgroup);
+        }
+    }
+"""
+
+
 class AttnKernels:
     """Compiled Apple9 GQA-4:1 Metal attention kernels (singleton-friendly)."""
 
@@ -721,6 +970,14 @@ class AttnKernels:
             input_names=["X_q", "X_s", "params"],
             output_names=["Out"],
             source=_DEQUANT_KV_Q8_SRC,
+            header=_METAL_HEADER,
+            ensure_row_contiguous=False,
+        )
+        self._prefill_q8_a1 = mx.fast.metal_kernel(
+            name="lfm3_prefill_q8_a1",
+            input_names=["Q", "K_q", "K_s", "V_q", "V_s", "params"],
+            output_names=["Out"],
+            source=_PREFILL_Q8_A1_SRC,
             header=_METAL_HEADER,
             ensure_row_contiguous=False,
         )
@@ -853,6 +1110,26 @@ class AttnKernels:
         )
         return out
 
+    def attend_prefill_q8(
+        self, q: mx.array, k_q: mx.array, k_s: mx.array, v_q: mx.array, v_s: mx.array,
+        n: int, kv_stride: int, scale: float, causal: bool = True, q_offset: int | None = None,
+    ) -> mx.array:
+        """M > 8 (A1-Q8) direct-Q8 shared-KV prefill attention (2.87 TF alone / 2.86 TF under DRAM load)."""
+        out_dtype = mx.bfloat16 if q.dtype == mx.bfloat16 else mx.float16
+        q16 = mx.contiguous(q.astype(mx.float16) if q.dtype != mx.float16 else q)
+        M = int(q16.shape[2])
+        q_off = (n - M) if q_offset is None else int(q_offset)
+        params = mx.array([M, n, kv_stride, q_off, 1 if causal else 0, self._fbits(scale)], dtype=mx.uint32)
+        n_tiles = (M + 15) // 16
+        (out,) = self._prefill_q8_a1(
+            inputs=[q16, k_q, k_s, v_q, v_s, params],
+            grid=(n_tiles * 256, 4, 1),
+            threadgroup=(256, 1, 1),
+            output_shapes=[(1, 16, M, 128)],
+            output_dtypes=[mx.float16],
+        )
+        return out.astype(out_dtype) if out_dtype != mx.float16 else out
+
 
 _SINGLETON: AttnKernels | None = None
 
@@ -883,6 +1160,9 @@ template <typename T> kernel void t_qch_{suffix}(device const T* X [[buffer(0)]]
 template [[host_name("qch_{suffix}")]] kernel void t_qch_{suffix}<{ctype}>(device const {ctype}*, device const uint*, device char*, device half*, uint3, uint, uint);
 template <typename T> kernel void t_dqk_{suffix}(device const char* X_q [[buffer(0)]], device const half* X_s [[buffer(1)]], device const uint* params [[buffer(2)]], device T* Out [[buffer(3)]], uint3 threadgroup_position_in_grid [[threadgroup_position_in_grid]], uint simdgroup_index_in_threadgroup [[simdgroup_index_in_threadgroup]], uint thread_index_in_simdgroup [[thread_index_in_simdgroup]]) {{ {_DEQUANT_KV_Q8_SRC} }}
 template [[host_name("dqk_{suffix}")]] kernel void t_dqk_{suffix}<{ctype}>(device const char*, device const half*, device const uint*, device {ctype}*, uint3, uint, uint);
+"""
+    stubs += f"""
+kernel void t_a1_q8(device const half* Q [[buffer(0)]], device const int8_t* K_q [[buffer(1)]], device const half* K_s [[buffer(2)]], device const int8_t* V_q [[buffer(3)]], device const half* V_s [[buffer(4)]], device const uint* params [[buffer(5)]], device half* Out [[buffer(6)]], uint3 threadgroup_position_in_grid [[threadgroup_position_in_grid]], uint3 thread_position_in_threadgroup [[thread_position_in_threadgroup]], uint simdgroup_index_in_threadgroup [[simdgroup_index_in_threadgroup]], uint thread_index_in_simdgroup [[thread_index_in_simdgroup]]) {{ {_PREFILL_Q8_A1_SRC} }}
 """
     with tempfile.TemporaryDirectory() as td:
         src = Path(td) / "check.metal"

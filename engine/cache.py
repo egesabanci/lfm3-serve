@@ -12,6 +12,8 @@ Three layer cache classes matching LFM3's 24-layer skeleton:
 
 from __future__ import annotations
 
+import os
+
 import mlx.core as mx
 
 from engine.kernels_attn import AttnKernels, get_attn_kernels
@@ -28,6 +30,7 @@ class FixedGlobalKVCache:
         n_kv_heads: int = 4,
         head_dim: int = 128,
         kernels: AttnKernels | None = None,
+        use_a1: bool | None = None,
     ) -> None:
         assert kv_bits in (8, 16), f"Unsupported kv_bits={kv_bits}"
         self.capacity = int(capacity)
@@ -36,6 +39,7 @@ class FixedGlobalKVCache:
         self.n_kv_heads = n_kv_heads
         self.head_dim = head_dim
         self.kernels = kernels or get_attn_kernels()
+        self.use_a1 = (os.environ.get("LFM3_USE_STEEL", "0") != "1") if use_a1 is None else bool(use_a1)
         self.offset = 0
 
         if self.kv_bits == 8:
@@ -90,8 +94,13 @@ class FixedGlobalKVCache:
                 n=n, kv_stride=self.capacity, scale=scale,
             )
 
-        # Prompt chunk (M > 8): use stock MLX Steel (2.61 TF on M3)
+        # Prompt chunk (M > 8): use direct-Q8 A1-Q8 by default (easy switch back via use_a1=False or LFM3_USE_STEEL=1)
         if self.kv_bits == 8:
+            if self.use_a1:
+                return self.kernels.attend_prefill_q8(
+                    q, self.k_q, self.k_s, self.v_q, self.v_s,
+                    n=n, kv_stride=self.capacity, scale=scale, causal=(mask != False),
+                )
             k_full = self.kernels.dequant_kv_q8(self.k_q, self.k_s, n=n, kv_stride=self.capacity, out_dtype=q.dtype)
             v_full = self.kernels.dequant_kv_q8(self.v_q, self.v_s, n=n, kv_stride=self.capacity, out_dtype=q.dtype)
         else:
