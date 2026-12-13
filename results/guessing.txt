@@ -1,0 +1,4 @@
+free story (21 tokens read), greedy: 56 tokens/s without guessing, 56 tokens/s (18 of 122 guesses right) with
+free story (21 tokens read), temperature 0.1, penalty 1.1: 51 tokens/s without guessing, 58 tokens/s (16 of 77 guesses right) with
+quote from a text (7,212 tokens read), greedy: 52 tokens/s without guessing, 298 tokens/s (212 of 237 guesses right) with
+quote from a text (7,212 tokens read), temperature 0.1, penalty 1.1: 50 tokens/s without guessing, 250 tokens/s (210 of 238 guesses right) with
