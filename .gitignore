@@ -1,0 +1,21 @@
+# Shared notes between the two leads: local only
+co-lead-notes/
+
+# Models and large artifacts
+models/
+*.gguf
+*.safetensors
+*.npz
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Metal / native builds
+build/
+*.air
+*.metallib
+*.gputrace/
+
+.DS_Store
